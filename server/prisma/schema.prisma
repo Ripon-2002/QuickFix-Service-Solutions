@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  WORKER
+  ADMIN
+}
+
+enum WorkerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum JobStatus {
+  OPEN
+  ACCEPTED
+  IN_PROGRESS
+  DONE_REQUESTED
+  COMPLETED
+  CANCELLED
+}
+enum NotificationType {
+  JOB_ACCEPTED
+  NEW_MESSAGE
+  JOB_STATUS
+}
+
+
+model User {
+  id             String        @id @default(cuid())
+  role           Role
+  name           String
+  email          String        @unique
+  phone          String?
+  location       String?
+  passwordHash   String
+  profilePhoto   String?
+
+  // worker-only fields
+  workerStatus    WorkerStatus? @default(PENDING)
+  categories      String[]      @default([])
+  certificateUrl  String?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  jobsPosted     Job[]    @relation("JobsPosted")
+  jobsAccepted   Job[]    @relation("JobsAccepted")
+  reviewsGiven   Review[] @relation("ReviewsGiven")
+  reviewsGot     Review[] @relation("ReviewsGot")
+
+  // ✅ FIX: opposite side of Message.sender relation
+  messagesSent   Message[] @relation("MessagesSent")
+  notifications Notification[]
+}
+
+model Job {
+  id           String    @id @default(cuid())
+  title        String
+  description  String
+  category     String
+  budget       Int
+  location     String
+  photoUrl     String?
+
+  status       JobStatus @default(OPEN)
+
+  customerId   String
+  customer     User      @relation("JobsPosted", fields: [customerId], references: [id])
+
+  workerId     String?
+  worker       User?     @relation("JobsAccepted", fields: [workerId], references: [id])
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  messages     Message[]
+  payment      Payment?
+  review       Review?
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id])
+
+  senderId  String
+  // ✅ FIX: name the relation and match User.messagesSent
+  sender    User     @relation("MessagesSent", fields: [senderId], references: [id])
+
+  text      String
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  jobId         String   @unique
+  job           Job      @relation(fields: [jobId], references: [id])
+  amount        Int
+  platformFee   Int
+  workerAmount  Int
+  status        String   // "HELD" | "RELEASED"
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  jobId      String   @unique
+  job        Job      @relation(fields: [jobId], references: [id])
+
+  customerId String
+  customer   User     @relation("ReviewsGiven", fields: [customerId], references: [id])
+
+  workerId   String
+  worker     User     @relation("ReviewsGot", fields: [workerId], references: [id])
+
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+}
+
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  message   String
+  jobId     String?
+  isRead    Boolean          @default(false)
+
+  createdAt DateTime         @default(now())
+}
+
+
+
